@@ -1,0 +1,5 @@
+TagLib 2.3.2 (https://taglib.org), dual licensed LGPL 2.1 / MPL 1.1. TuneTag uses it under the MPL 1.1.
+Source archive: https://github.com/taglib/taglib/releases/download/v2.3.2/taglib-2.3.2.tar.gz
+Unmodified, except that CMake files are removed and taglib/taglib_config.h is written by hand.
+
+utf8cpp 4.0.6 (https://github.com/nemtrif/utfcpp), Boost Software License 1.0, in utfcpp/.

@@ -1,0 +1,134 @@
+name: TuneTag
+options:
+  bundleIdPrefix: com.macloving.tunetag
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  xcodeVersion: "27.0"
+  defaultConfig: Debug
+configFiles:
+  Debug: Config/Shared.xcconfig
+  Release: Config/Shared.xcconfig
+settings:
+  configs:
+    Debug:
+      SWIFT_OPTIMIZATION_LEVEL: -Onone
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+    Release:
+      SWIFT_OPTIMIZATION_LEVEL: -O
+      SWIFT_COMPILATION_MODE: wholemodule
+      # No debugger-attach entitlement (get-task-allow) in release builds.
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+
+packages:
+  # Tag reading and writing (TagLib), patterns, batch steps, lookup. Tested on its own with Scripts/engine.sh.
+  Engine:
+    path: Engine
+  # Macloving updates (Sparkle feed from macloving.app), "Report a Problem…", the About window, onboarding.
+  MaclovingKit:
+    url: https://github.com/maclovingapp-org/macloving-kit
+    from: 1.0.0
+
+targets:
+  TuneTag:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes: ["Resources/Info.plist"]
+      - path: Docs/Licenses
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: Engine
+        product: TuneTagCore
+      - package: MaclovingKit
+      - package: MaclovingKit
+        product: MaclovingOnboarding
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.tunetag
+        PRODUCT_NAME: TuneTag
+        INFOPLIST_FILE: App/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/TuneTag.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: ["@executable_path/../Frameworks"]
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        ENABLE_PREVIEWS: NO
+        COMBINE_HIDPI_IMAGES: YES
+
+  # Renders the app's screens and onboarding to PNG without showing a window or taking focus.
+  Screens:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Tools/Screens
+      - path: App
+        excludes: ["Resources", "TuneTagApp.swift"]
+    dependencies:
+      - package: Engine
+        product: TuneTagCore
+      - package: MaclovingKit
+        product: MaclovingOnboarding
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.tunetag.screens
+        PRODUCT_MODULE_NAME: Screens
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        LD_RUNPATH_SEARCH_PATHS: ["@executable_path"]
+        SKIP_INSTALL: YES
+
+  # Tests the app's model and layout without launching the app.
+  TuneTagTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+      - path: App
+        excludes: ["Resources", "TuneTagApp.swift"]
+      - path: Engine/Tests/TuneTagCoreTests/Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: Engine
+        product: TuneTagCore
+      - package: MaclovingKit
+        product: MaclovingOnboarding
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.tunetag.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        LD_RUNPATH_SEARCH_PATHS: ["@loader_path/../Frameworks", "@executable_path/../Frameworks"]
+
+schemes:
+  TuneTag:
+    build:
+      targets:
+        TuneTag: all
+        TuneTagTests: [test]
+      postActions:
+        # Sparkle and the Swift back-deployment libraries are Universal; Macloving apps are arm64 only.
+        - name: Thin embedded frameworks to arm64
+          settingsTarget: TuneTag
+          script: |
+            "${SRCROOT}/Scripts/thin-frameworks.sh" "${TARGET_BUILD_DIR}/${FULL_PRODUCT_NAME}"
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - name: TuneTagTests
+          parallelizable: false
+    profile:
+      config: Release
+    archive:
+      config: Release
+  Screens:
+    build:
+      targets:
+        Screens: all
