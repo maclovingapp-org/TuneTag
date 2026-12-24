@@ -1,6 +1,6 @@
 import AppKit
 import Testing
-import TuneTagCore
+@testable import TuneTagCore
 
 
 /// A model on temporary copies of the engine's sample files, with its own settings and history.
@@ -235,5 +235,65 @@ final class Sandbox {
         let time = ContinuousClock().measure { model.set(.album, "X", on: [model.items[5]]) }
         print("one edit among 10,000 files:", time)
         #expect(time < .seconds(1.5))
+    }
+}
+
+/// Large libraries. The printed times are for comparing before and after a change.
+@Suite @MainActor struct LargeLibraryTests {
+    /// Time this thread worked, which other apps on the Mac don't change much.
+    private func report(_ name: String, _ work: () -> Void) {
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        work()
+        print("PERF \(name): \((clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1_000_000) ms")
+    }
+
+    @Test func twentyThousandFiles() throws {
+        let box = try Sandbox(), model = box.model
+        var items: [AudioItem] = []
+        for index in 0..<20_000 {
+            var info = AudioInfo()
+            info.duration = Double(120 + index % 400)
+            items.append(AudioItem(url: URL(fileURLWithPath: "/Music/Artist \(index % 300)/Album \(index % 1500)/\(index).flac"), fields: [
+                .title: ["Song \(index)"], .artist: ["Artist \(index % 300)"], .album: ["Album \(index % 1500)"], .track: ["\(index % 12 + 1)"],
+                .genre: ["Rock", "Pop"], .date: ["2001-02-03"], .albumArtist: ["Artist \(index % 300)"],
+            ], artwork: ArtworkSummary(), info: info))
+        }
+        // The app adds files as they are read, in batches.
+        report("add") {
+            var rest = items[...]
+            while !rest.isEmpty {
+                let count = AppModel.batchSize(shown: model.items.count)
+                model.append(Array(rest.prefix(count)))
+                rest = rest.dropFirst(count)
+            }
+        }
+        #expect(model.items.count == 20_000)
+        report("search") { model.search = "artist 12" }
+        #expect(!model.visible.isEmpty && model.visible.count < 20_000)
+        report("sort") { model.search = ""; model.toggleSort(TableColumn(TagField.title), adding: false) }
+        report("one edit") { model.set(.title, "New", on: [items[5]]) }
+        #expect(model.changedCount == 1)
+    }
+
+    @Test func historyOfLargeSaves() throws {
+        let box = try Sandbox()
+        for _ in 0..<10 {
+            let records = (0..<5_000).map { HistoryStore.Record(path: "/Music/\($0).flac", oldPath: "/Music/\($0).flac", fields: ["TITLE": ["Old \($0)"]], newFields: ["TITLE": ["New \($0)"]]) }
+            try box.model.history.save(.init(records: records))
+        }
+        report("history") { box.model.reloadHistory() }
+        #expect(box.model.historyEntries.count == 10)
+    }
+
+    @Test func historyShowsASaveWithoutReadingEverythingAgain() async throws {
+        let box = try Sandbox(), model = box.model
+        let song = try await box.songs(1)[0]
+        model.set(.title, "One", on: [song])
+        await model.save(model.changedItems)
+        let shown = model.historyEntries.map(\.id)
+        #expect(shown.count == 2)
+        await model.loadHistory()
+        #expect(model.historyEntries.map(\.id) == shown)
+        #expect(model.historyEntries.first?.records.first?.newFields["TITLE"] == ["One"])
     }
 }

@@ -1,5 +1,24 @@
-TagLib 2.3.2 (https://taglib.org), dual licensed LGPL 2.1 / MPL 1.1. TuneTag uses it under the MPL 1.1.
+TagLib 2.3.2 (https://taglib.org), dual licensed LGPL 2.1 / MPL 1.1. TuneTag uses it under the LGPL 2.1.
 Source archive: https://github.com/taglib/taglib/releases/download/v2.3.2/taglib-2.3.2.tar.gz
-Unmodified, except that CMake files are removed and taglib/taglib_config.h is written by hand.
+CMake files are removed and taglib/taglib_config.h is written by hand.
+
+Changed on 24 December 2026 with these fixes from TagLib's main branch (https://github.com/taglib/taglib/commit/<id>).
+They stop out-of-bounds reads and oversized allocations in damaged files, and tags or audio positions being lost when
+saving. Leave them out once the vendored release has them.
+  649607f1f  Limit Matroska EBML element allocations (#1456)
+  40503ebd0  ID3v2: Skip an unreadable frame instead of ending the tag (#1483)
+  1819fda48  Validate Ogg page bounds before saving (#1491)
+  8fe8b8235  Prevent FLAC picture length overflows (#1492)
+  58499cb15  Fix ByteVector bounds checks (#1493)
+  7333be146  Shorten: avoid signed integer overflow in getRiceGolombCode (#1496)
+  02cc1ee2e  MP4: Reject child atoms that extend past their parent (#1508)
+  1143f07b4  Matroska: check the EBML header ID before casting to MasterElement (#1512)
+  1f66e8e84  ByteVector: do not pass a null data pointer to memcmp for empty vectors (#1513)
+  005023c59  MPC: do not compute a negative SV7 bitrate from a negative stream length (#1515)
+  284d8fd18  MP4: Update the offsets of all fragments (#1510)
+  9703a6f80  ByteVector: Limit a slice to the bytes of its source (#1514)
+  08df116ed  MP4: Insert new atoms after the full header of a 64-bit parent (#1506)
+  d5367a3ac  Reject invalid files before saving in XM, S3M, MOD and DSF (#1507)
+  96c789333  RIFF: Don't let a clamped chunk swallow chunks saved after it (#1482)
 
 utf8cpp 4.0.6 (https://github.com/nemtrif/utfcpp), Boost Software License 1.0, in utfcpp/.

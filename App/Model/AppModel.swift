@@ -108,6 +108,7 @@ final class AppModel {
     var notice: Notice?
     var progress: WorkProgress?
     var historyEntries: [HistoryStore.Entry] = []
+    @ObservationIgnored var historyChanges = 0
     let player = AudioPlayer()
 
     init(settings: AppSettings = .shared, history: HistoryStore = HistoryStore(folder: AppModel.historyFolder)) {

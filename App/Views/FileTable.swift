@@ -575,12 +575,12 @@ final class Thumbnails {
         guard waiting[key]!.count == 1 else { return nil }
         let pending = item.edits.artwork, url = item.url
         Task {
-            let data = await Task.detached(priority: .utility) { () -> Data? in
+            let small = await Task.detached(priority: .utility) { () -> CGImage? in
                 let pictures = pending ?? (try? TagStore.readArtwork(url)) ?? []
                 guard let cover = pictures.first(where: { $0.kind == Artwork.frontCover }) ?? pictures.first else { return nil }
-                return ArtworkTools.resized(cover, maxPixels: 64).data
+                return ArtworkTools.thumbnail(of: cover.data, maxPixels: 64)
             }.value
-            if let data, let image = NSImage(data: data) { cache.setObject(image, forKey: key as NSString) }
+            if let small { cache.setObject(NSImage(cgImage: small, size: .zero), forKey: key as NSString) }
             let ready = waiting.removeValue(forKey: key) ?? []
             if cache.object(forKey: key as NSString) != nil { ready.forEach { $0() } }
         }

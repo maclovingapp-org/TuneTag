@@ -1,4 +1,5 @@
 #import "TagBridge.h"
+#import "CheckedStream.h"
 
 #include <memory>
 
@@ -35,7 +36,6 @@
 #include "shortenfile.h"
 #include "speexfile.h"
 #include "tagutils.h"
-#include "tfilestream.h"
 #include "tpicturetype.h"
 #include "tpropertymap.h"
 #include "trueaudiofile.h"
@@ -89,7 +89,7 @@ public:
 
     enum class Format { TAK, OptimFROG, TrueAudio };
 
-    TrailingAPEFile(FileStream *stream, Format format) : File(stream), format(format) {
+    TrailingAPEFile(IOStream *stream, Format format) : File(stream), format(format) {
         seek(0);
         const ByteVector magic = readBlock(4);
         if (magic != ByteVector(format == Format::TAK ? "tBaK" : format == Format::OptimFROG ? "OFR " : "TTA1", 4)) {
@@ -102,6 +102,12 @@ public:
             ape = std::make_unique<APE::Tag>(this, footer);
             size = ape->footer()->completeTagSize();
             start = footer + APE::Footer::size() - size;
+            // A size larger than the file isn't a tag. Left alone, like any other data.
+            if (start < 4) {
+                ape = std::make_unique<APE::Tag>();
+                footer = -1;
+                start = size = 0;
+            }
         } else {
             ape = std::make_unique<APE::Tag>();
         }
@@ -205,7 +211,7 @@ namespace {
 
 /// Opens a file with TagLib, picking the class from the extension and then the content.
 struct OpenFile {
-    std::unique_ptr<FileStream> stream;
+    std::unique_ptr<CheckedStream> stream;
     std::unique_ptr<FileRef> ref;
     std::unique_ptr<TrailingAPEFile> trailing;
 
@@ -213,7 +219,7 @@ struct OpenFile {
 
     OpenFile(NSString *path, bool readOnly) {
         NSString *ext = path.pathExtension.lowercaseString;
-        stream = std::make_unique<FileStream>(path.fileSystemRepresentation, readOnly);
+        stream = std::make_unique<CheckedStream>(path.fileSystemRepresentation, readOnly);
         if (!stream->isOpen()) return;
         if ([@[@"tak", @"ofr", @"ofs"] containsObject:ext]) {
             trailing = std::make_unique<TrailingAPEFile>(
@@ -643,6 +649,11 @@ VariantMap variantFrom(TTPicture *picture) {
             saved = f->save(versionFor(f->tag(), f->tag() && !f->tag()->isEmpty()));
         } else {
             saved = file->save();
+        }
+        if (const int code = open.stream->error() ? open.stream->error() : saved ? open.stream->finish() : 0) {
+            if (error) *error = makeError(4, code == ENOSPC || code == EDQUOT
+                ? @"There isn’t enough free space on the disk." : @"The tags couldn’t be written to this file.");
+            return NO;
         }
         if (!saved) {
             if (error) *error = makeError(4, @"The tags couldn’t be written to this file.");

@@ -118,18 +118,35 @@ struct CoverView: View {
         .task(id: item.artworkSummary.digest) {
             guard item.artworkSummary.count > 0 else { image = nil; return }
             let pending = item.edits.artwork, url = item.url, pixels = Int(size * 2)
-            let data = await Task.detached { () -> Data? in
+            let small = await Task.detached { () -> CGImage? in
                 let pictures = pending ?? (try? TagStore.readArtwork(url)) ?? []
                 let cover = pictures.first { $0.kind == Artwork.frontCover } ?? pictures.first
-                return cover.map { ArtworkTools.resized($0, maxPixels: pixels).data }
+                return cover.flatMap { ArtworkTools.thumbnail(of: $0.data, maxPixels: pixels) }
             }.value
-            if !Task.isCancelled { image = data.flatMap(NSImage.init(data:)) }
+            if !Task.isCancelled { image = small.map { NSImage(cgImage: $0, size: .zero) } }
         }
         .accessibilityLabel(item.artworkSummary.count > 0 ? "Artwork" : "No artwork")
     }
 }
 
 // MARK: - Artwork
+
+/// A small picture in the list of a file's pictures, decoded once and in the background.
+private struct PictureThumbnail: View {
+    var data: Data
+    @State private var image: CGImage?
+
+    var body: some View {
+        ZStack {
+            if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().clipShape(.rect(cornerRadius: 4)) }
+        }
+        .frame(width: 32, height: 32)
+        .task(id: data) {
+            let data = data
+            image = await Task.detached { ArtworkTools.thumbnail(of: data, maxPixels: 64) }.value
+        }
+    }
+}
 
 struct ArtworkPane: View {
     var model: AppModel
@@ -204,9 +221,7 @@ struct ArtworkPane: View {
 
     private func pictureRow(_ index: Int) -> some View {
         HStack(spacing: 8) {
-            if let image = NSImage(data: pictures[index].data) {
-                Image(nsImage: image).resizable().scaledToFit().frame(width: 32, height: 32).clipShape(.rect(cornerRadius: 4))
-            }
+            PictureThumbnail(data: pictures[index].data)
             Picker("Kind", selection: Binding(get: { pictures[index].kind }, set: { change(index, kind: $0) })) {
                 ForEach(TagStore.pictureKinds, id: \.self) { Text($0).tag($0) }
             }

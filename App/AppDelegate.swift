@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let days = model.settings.historyDays, history = model.history
         Task.detached(priority: .background) {
             if days > 0 { history.prune(olderThan: days) }
-            await MainActor.run { model.reloadHistory() }
+            await model.loadHistory()
         }
     }
 

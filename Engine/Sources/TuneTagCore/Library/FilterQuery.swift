@@ -53,8 +53,25 @@ public struct FilterQuery: Sendable {
         groups.isEmpty || groups.contains { group in group.allSatisfy { Self.matches($0, item) } }
     }
 
-    private static func contains(_ text: String, _ part: String) -> Bool {
-        text.range(of: part, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    static func contains(_ text: String, _ part: String) -> Bool {
+        // Most text is plain ASCII, where comparing bytes finds the same and is many times faster.
+        if part.utf8.allSatisfy({ $0 < 0x80 }), let found = asciiContains(text, part) { return found }
+        return text.range(of: part, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    }
+
+    /// Nil when the text has other characters than ASCII.
+    private static func asciiContains(_ text: String, _ part: String) -> Bool? {
+        func lower(_ byte: UInt8) -> UInt8 { byte >= 65 && byte <= 90 ? byte | 32 : byte }
+        var text = text, part = part
+        return text.withUTF8 { text in
+            guard text.allSatisfy({ $0 < 0x80 }) else { return nil }
+            return part.withUTF8 { part in
+                guard let first = part.first.map(lower), part.count <= text.count else { return false }
+                return (0...(text.count - part.count)).contains { start in
+                    lower(text[start]) == first && (1..<part.count).allSatisfy { lower(text[start + $0]) == lower(part[$0]) }
+                }
+            }
+        }
     }
 
     private static func matches(_ term: Term, _ item: AudioItem) -> Bool {

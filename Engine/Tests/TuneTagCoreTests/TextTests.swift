@@ -213,3 +213,17 @@ import Testing
         #expect(LyricsService.best(Data("[]".utf8), duration: 1) == nil)
     }
 }
+
+@Suite struct FastSearchTests {
+    /// The shortcut for plain text has to agree with Foundation's search.
+    @Test func agreesWithFoundation() {
+        let texts = ["", "a", "Teardrop", "AC/DC", "Beyoncé", "[live] @home", "`{x}~", "aab", "Mezzanine\0x", "Straße", "K\u{212A}"]
+        let parts = ["", "a", "TEAR", "drop", "ac/d", "beyonce", "[LIVE", "{X", "@HOME", "ab", "aabb", "é", "strasse", "k", "\0"]
+        for text in texts {
+            for part in parts {
+                let expected = text.range(of: part, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                #expect(FilterQuery.contains(text, part) == expected, "\(text) / \(part)")
+            }
+        }
+    }
+}

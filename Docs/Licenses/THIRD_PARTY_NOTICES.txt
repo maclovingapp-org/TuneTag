@@ -16,8 +16,10 @@ https://taglib.org
 
 Used under the GNU Lesser General Public License 2.1 (LGPL-2.1.txt in this
 folder).
-TagLib is included unmodified. Its source is the 2.3.2 release from
-https://github.com/taglib/taglib/releases.
+TagLib is included as the 2.3.2 release from
+https://github.com/taglib/taglib/releases, changed on 24 December 2026 with
+fixes TagLib made after that release. TuneTag's source lists them in
+Engine/Sources/CTagLib/SOURCE.txt.
 The sample files in TuneTag's tests come from the TagLib 2.3.2 test suite, also
 under LGPL 2.1.
 

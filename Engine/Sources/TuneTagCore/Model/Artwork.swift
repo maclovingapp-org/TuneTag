@@ -67,6 +67,26 @@ public enum ArtworkTools {
         return (width, height)
     }
 
+    /// More pixels than any cover has. A picture of a few KB can claim a size that takes gigabytes to decode.
+    static let mostPixels = 200_000_000
+
+    private static func canDecode(_ size: (Int, Int)) -> Bool {
+        let (pixels, overflow) = size.0.multipliedReportingOverflow(by: size.1)
+        return size.0 > 0 && size.1 > 0 && !overflow && pixels <= mostPixels
+    }
+
+    /// A small version to show on screen, or nil when the data isn't a picture that can be decoded safely.
+    public static func thumbnail(of data: Data, maxPixels: Int) -> CGImage? {
+        guard let size = pixelSize(of: data), canDecode(size),
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ] as CFDictionary)
+    }
+
     public static func fileExtension(for mimeType: String) -> String {
         if mimeType == "image/jpeg" || mimeType == "image/jpg" { return "jpg" }
         return UTType(mimeType: mimeType)?.preferredFilenameExtension ?? "jpg"
@@ -75,7 +95,7 @@ public enum ArtworkTools {
     /// Makes the longest side at most `maxPixels` and stores it as JPEG. Images that already fit and are JPEG
     /// (or PNG, unless `forceJPEG`) come back unchanged.
     public static func resized(_ artwork: Artwork, maxPixels: Int, quality: Double = 0.88, forceJPEG: Bool = false) -> Artwork {
-        guard let size = pixelSize(of: artwork.data) else { return artwork }
+        guard let size = pixelSize(of: artwork.data), canDecode(size) else { return artwork }
         let accepted = artwork.mimeType == "image/jpeg" || (artwork.mimeType == "image/png" && !forceJPEG)
         if max(size.0, size.1) <= maxPixels && accepted { return artwork }
         guard let source = CGImageSourceCreateWithData(artwork.data as CFData, nil),

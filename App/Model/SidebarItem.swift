@@ -51,7 +51,11 @@ enum BrowseMode: String, CaseIterable, Identifiable {
     /// The groups an item belongs to. An empty name collects items without a value.
     func names(_ item: AudioItem) -> [String] {
         switch self {
-        case .folders: return [item.url.deletingLastPathComponent().path]
+        case .folders:
+            // Asked for every file each time the list changes, so without the cost of making a new URL.
+            let path = item.url.path
+            guard let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")), slash != path.startIndex else { return ["/"] }
+            return [String(path[..<slash])]
         case .albums: return [item.text(.album)]
         case .artists:
             let artists = item[.albumArtist].isEmpty ? item[.artist] : item[.albumArtist]

@@ -46,13 +46,16 @@ extension AppModel {
             }
             self.progress?.done += 1
             // Show files as they arrive without redrawing for each one.
-            if batch.count >= 250 { self.append(batch); batch = [] }
+            if batch.count >= Self.batchSize(shown: self.items.count) { self.append(batch); batch = [] }
         }
         if sidebar == .history { sidebar = .all }
         append(batch)
         NSDocumentController.shared.noteNewRecentDocumentURL(urls[0])
         report(problems.count == 1 ? "1 file couldn’t be read" : "\(problems.count) files couldn’t be read", problems)
     }
+
+    /// Every batch recounts the whole list, so batches grow with it.
+    static func batchSize(shown: Int) -> Int { max(250, shown / 2) }
 
     /// Reads files again from disk. Files with unsaved changes keep them.
     func reload(_ targets: [AudioItem]) async {
@@ -138,7 +141,7 @@ extension AppModel {
         // Saved values are the new baseline, so older undo steps no longer apply. History covers going back.
         undo.removeAllActions()
         replace(Array(saved.values))
-        reloadHistory()
+        remember(entry)
 
         for (field, count) in lost.sorted(by: { $0.key < $1.key }) {
             problems.append(Problem(file: field == TagField("ARTWORK") ? "Artwork" : field.title,
@@ -151,7 +154,25 @@ extension AppModel {
 
     // MARK: History
 
-    func reloadHistory() { historyEntries = history.entries() }
+    func reloadHistory() {
+        historyChanges += 1
+        historyEntries = history.entries()
+    }
+
+    /// Reads the history in the background; there can be thousands of files in it.
+    func loadHistory() async {
+        let history = history, before = historyChanges
+        let entries = await Task.detached { history.entries() }.value
+        // Something was saved or deleted meanwhile, so what was read is already old.
+        if historyChanges == before { historyEntries = entries } else { reloadHistory() }
+    }
+
+    /// Shows a save that was just stored without reading all the others again.
+    private func remember(_ entry: HistoryStore.Entry) {
+        historyChanges += 1
+        historyEntries.removeAll { $0.id == entry.id }
+        if !entry.records.isEmpty { historyEntries.insert(entry, at: 0) }
+    }
 
     func restore(_ entry: HistoryStore.Entry) async {
         guard !isBusy else { return }
@@ -167,15 +188,16 @@ extension AppModel {
 
         // Follow files back to their old names.
         var moved: [AudioItem] = []
+        let open = Dictionary(items.map { ($0.url.path, $0) }, uniquingKeysWith: { first, _ in first })
         for record in entry.records {
-            guard var item = items.first(where: { $0.url.path == record.path }) else { continue }
+            guard var item = open[record.path] else { continue }
             if !FileManager.default.fileExists(atPath: record.path) { item.url = URL(fileURLWithPath: record.oldPath) }
             moved.append(item)
         }
         undo.removeAllActions()
         replace(moved)
         await reload(moved)
-        reloadHistory()
+        await loadHistory()
         let restored = entry.records.count - problems.count
         if restored > 0 { show(restored == 1 ? "Restored 1 file" : "Restored \(restored) files", symbol: "arrow.uturn.backward.circle.fill") }
         report("Some files couldn’t be restored", problems.map { Problem(file: URL(fileURLWithPath: $0.0).lastPathComponent, message: $0.1) })

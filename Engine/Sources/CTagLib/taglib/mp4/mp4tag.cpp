@@ -36,6 +36,16 @@
 
 using namespace TagLib;
 
+namespace {
+  // Size of the header of an atom, which is followed by its content: 16 if
+  // the atom has a 64-bit size, otherwise 8.
+  offset_t atomHeaderSize(TagLib::File *file, const MP4::Atom *atom)
+  {
+    file->seek(atom->offset());
+    return file->readBlock(4).toUInt() == 1 ? 16 : 8;
+  }
+}  // namespace
+
 class MP4::Tag::TagPrivate
 {
 public:
@@ -239,7 +249,11 @@ MP4::Tag::updateOffsets(offset_t delta, offset_t offset)
     }
   }
 
-  if(MP4::Atom *moof = d->atoms->find("moof")) {
+  // A fragmented file has a moof for each fragment.
+  for(const MP4::Atom *moof : d->atoms->atoms()) {
+    if(moof->name() != "moof") {
+      continue;
+    }
     const MP4::AtomList tfhd = moof->findall("tfhd", true);
     for(const auto &atom : tfhd) {
       if(atom->offset() > offset) {
@@ -272,7 +286,8 @@ MP4::Tag::saveNew(ByteVector data)
     data = renderAtom("udta", data);
   }
 
-  offset_t offset = path.back()->offset() + 8;
+  offset_t offset = path.back()->offset() +
+                   atomHeaderSize(d->file, path.back());
   d->file->insert(data, offset, 0);
 
   updateParents(path, data.size());
